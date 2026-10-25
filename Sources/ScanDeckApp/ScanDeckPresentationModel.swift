@@ -329,6 +329,7 @@ struct BatchSetupDraft: Equatable, Sendable {
     var name = ""
     var margins = MarginValues()
     var destinationURL: URL?
+    var scannerImageAdjustments: ScannerImageAdjustments = .neutral
 
     /// `SPEC.md` section 5 forbids assuming a destination, so there is no
     /// default folder to fall back to here.
@@ -443,6 +444,40 @@ struct ScanPassRequest: Sendable {
     let kind: ScanPassKind
     let profile: ScanProfileViewData
     let margins: ScanMargins
+    let imageAdjustments: ScannerImageAdjustments
+
+    init(
+        batchID: BatchID,
+        passID: ScanPassID,
+        kind: ScanPassKind,
+        profile: ScanProfileViewData,
+        margins: ScanMargins,
+        imageAdjustments: ScannerImageAdjustments
+    ) {
+        self.batchID = batchID
+        self.passID = passID
+        self.kind = kind
+        self.profile = profile
+        self.margins = margins
+        self.imageAdjustments = imageAdjustments
+    }
+
+    init(
+        batchID: BatchID,
+        passID: ScanPassID,
+        kind: ScanPassKind,
+        profile: ScanProfileViewData,
+        margins: ScanMargins
+    ) {
+        self.init(
+            batchID: batchID,
+            passID: passID,
+            kind: kind,
+            profile: profile,
+            margins: margins,
+            imageAdjustments: .neutral
+        )
+    }
 }
 
 /// Mirrors `ScannerPassEvent` so the production adapter is a thin translation
@@ -644,6 +679,7 @@ private struct BatchContext: Equatable, Sendable {
     let profile: ScanProfileViewData
     let startedAt: Date
     let destinationURL: URL?
+    var imageAdjustments: ScannerImageAdjustments = .neutral
 }
 
 @MainActor
@@ -1404,7 +1440,8 @@ final class ScanDeckPresentationModel {
             self.batchContext = BatchContext(
                 profile: batchContext.profile,
                 startedAt: batchContext.startedAt,
-                destinationURL: destinationURL
+                destinationURL: destinationURL,
+                imageAdjustments: batchContext.imageAdjustments
             )
             saveSession()
         }
@@ -1464,7 +1501,8 @@ final class ScanDeckPresentationModel {
             batchContext = BatchContext(
                 profile: selectedProfile,
                 startedAt: .now,
-                destinationURL: destinationURL
+                destinationURL: destinationURL,
+                imageAdjustments: batchDraft.scannerImageAdjustments
             )
             masterURLs = [:]
             selectedCardID = nil
@@ -2371,7 +2409,8 @@ final class ScanDeckPresentationModel {
             passID: passID,
             kind: kind,
             profile: batchContext.profile,
-            margins: session.requestedMargins
+            margins: session.requestedMargins,
+            imageAdjustments: batchContext.imageAdjustments
         )
 
         scanTask?.cancel()

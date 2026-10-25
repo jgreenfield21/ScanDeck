@@ -11,17 +11,20 @@ public struct ScannerPassRequest: Equatable, Sendable {
     public let deviceNameContains: String?
     public let timeout: TimeInterval
     public let croppingMode: PFUCroppingMode
+    public let imageAdjustments: ScannerImageAdjustments
 
     public init(
         outputDirectory: URL,
         deviceNameContains: String? = nil,
         timeout: TimeInterval = 180,
-        croppingMode: PFUCroppingMode = .overscan
+        croppingMode: PFUCroppingMode = .overscan,
+        imageAdjustments: ScannerImageAdjustments = .neutral
     ) {
         self.outputDirectory = outputDirectory
         self.deviceNameContains = deviceNameContains
         self.timeout = timeout
         self.croppingMode = croppingMode
+        self.imageAdjustments = imageAdjustments
     }
 }
 
@@ -177,7 +180,8 @@ public final class ImageCaptureScannerPassClient: ScannerPassClient {
             outputDirectory: request.outputDirectory,
             timeout: request.timeout,
             pageCountRequirement: .oneOrMore,
-            croppingMode: request.croppingMode
+            croppingMode: request.croppingMode,
+            imageAdjustments: request.imageAdjustments
         )
         let probe = ImageCaptureScannerProbe(
             configuration: configuration,

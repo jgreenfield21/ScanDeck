@@ -65,7 +65,8 @@ final class ImageCaptureScanPassProvider: ScanPassProviding {
                 outputDirectory: directory,
                 deviceNameContains: preferredScannerName(),
                 timeout: silenceTimeout,
-                croppingMode: .overscan
+                croppingMode: .overscan,
+                imageAdjustments: request.imageAdjustments
             )
         )
 

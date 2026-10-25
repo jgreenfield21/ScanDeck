@@ -1006,6 +1006,17 @@ public final class ImageCaptureScannerProbe: NSObject,
     ) throws {
         describeAllVendorFeatures(on: feeder)
 
+        try configureImageAdjustment(
+            named: "brightness",
+            percentage: configuration.imageAdjustments.brightness,
+            on: feeder
+        )
+        try configureImageAdjustment(
+            named: "contrast",
+            percentage: configuration.imageAdjustments.contrast,
+            on: feeder
+        )
+
         let enumerationFeatures = (feeder.vendorFeatures ?? []).compactMap {
             $0 as? ICScannerFeatureEnumeration
         }
@@ -1090,6 +1101,42 @@ public final class ImageCaptureScannerProbe: NSObject,
                     + "(\(option.localizedLabel); \(selection.purpose))."
             )
         }
+    }
+
+    private func configureImageAdjustment(
+        named name: String,
+        percentage: Int,
+        on feeder: ICScannerFunctionalUnitDocumentFeeder
+    ) throws {
+        guard percentage != 0 else { return }
+
+        let canonicalName = PFUCardScannerProfile.canonicalInternalName(name)
+        let matches = (feeder.vendorFeatures ?? []).compactMap { feature -> ICScannerFeatureRange? in
+            guard let range = feature as? ICScannerFeatureRange,
+                  let internalName = range.internalName,
+                  PFUCardScannerProfile.canonicalInternalName(internalName) == canonicalName
+            else { return nil }
+            return range
+        }
+
+        guard !matches.isEmpty else {
+            throw ProbeError.unsupported("scanner \(name) adjustment")
+        }
+
+        for range in matches {
+            let minimum = range.minValue
+            let maximum = range.maxValue
+            let neutral = range.defaultValue
+            let fraction = CGFloat(abs(percentage)) / 100
+            let target = percentage < 0
+                ? neutral - ((neutral - minimum) * fraction)
+                : neutral + ((maximum - neutral) * fraction)
+            let step = max(range.stepSize, CGFloat.leastNonzeroMagnitude)
+            let snapped = minimum + ((target - minimum) / step).rounded() * step
+            range.currentValue = min(max(snapped, minimum), maximum)
+        }
+
+        emit("Applied scanner \(name) adjustment: \(percentage).")
     }
 
     private func snapshot(

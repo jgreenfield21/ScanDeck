@@ -16,6 +16,18 @@ public enum ScannerProbePageCountRequirement: Equatable, Sendable {
     case oneOrMore
 }
 
+public struct ScannerImageAdjustments: Equatable, Sendable {
+    public var brightness: Int
+    public var contrast: Int
+
+    public static let neutral = ScannerImageAdjustments()
+
+    public init(brightness: Int = 0, contrast: Int = 0) {
+        self.brightness = min(max(brightness, -100), 100)
+        self.contrast = min(max(contrast, -100), 100)
+    }
+}
+
 /// A scan window asked for in master pixels at the probe's capture resolution.
 ///
 /// Pixels rather than millimetres because that is the unit every number in this
@@ -39,6 +51,7 @@ public struct ScannerProbeConfiguration: Sendable {
     public var timeout: TimeInterval
     public var pageCountRequirement: ScannerProbePageCountRequirement
     public var croppingMode: PFUCroppingMode
+    public var imageAdjustments: ScannerImageAdjustments
 
     /// When set, the probe asks the driver for this window instead of leaving
     /// the document type to decide, and reports what came back. Investigation
@@ -52,6 +65,7 @@ public struct ScannerProbeConfiguration: Sendable {
         timeout: TimeInterval = 30,
         pageCountRequirement: ScannerProbePageCountRequirement = .exactlyTwo,
         croppingMode: PFUCroppingMode = .fullFrameBlack,
+        imageAdjustments: ScannerImageAdjustments = .neutral,
         scanWindow: ScanWindowRequest? = nil
     ) {
         self.operation = operation
@@ -60,6 +74,7 @@ public struct ScannerProbeConfiguration: Sendable {
         self.timeout = timeout
         self.pageCountRequirement = pageCountRequirement
         self.croppingMode = croppingMode
+        self.imageAdjustments = imageAdjustments
         self.scanWindow = scanWindow
     }
 }
