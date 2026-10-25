@@ -144,6 +144,48 @@ struct BatchPublisherTests {
         #expect(!recorder.steps.contains(.placingFolder))
     }
 
+    @Test("A file failure identifies its card and side")
+    func fileFailureCarriesCardIdentity() async throws {
+        let harness = try Harness()
+        defer { harness.cleanUp() }
+
+        let missing = harness.destinationRoot.appending(
+            path: "missing.jpg",
+            directoryHint: .notDirectory
+        )
+        let request = PublicationRequest(
+            batchName: try BatchName("aug01-sale"),
+            destinationRoot: harness.destinationRoot,
+            cards: [
+                PublicationCard(
+                    sheetNumber: 905,
+                    front: PublicationSide(
+                        masterURL: harness.masterURL,
+                        rotation: .zero
+                    ),
+                    back: PublicationSide(masterURL: missing, rotation: .zero)
+                ),
+            ],
+            margins: try ScanMargins(all: 1)
+        )
+
+        do {
+            _ = try await BatchPublisher().publish(request)
+            Issue.record("Publication unexpectedly succeeded")
+        } catch let error as BatchPublisherError {
+            guard case let .fileFailed(sheetNumber, side, reason) = error else {
+                Issue.record("Unexpected publisher error: \(error)")
+                return
+            }
+            #expect(sheetNumber == 905)
+            #expect(side == .back)
+            #expect(!reason.isEmpty)
+            #expect(error.localizedDescription.contains("Card 000905's back image"))
+        } catch {
+            Issue.record("Unexpected error type: \(error)")
+        }
+    }
+
     @Test("Leaves no staging directory behind on success")
     func removesStagingOnSuccess() async throws {
         let harness = try Harness()
@@ -382,6 +424,49 @@ struct BatchPublisherTests {
 
         #expect(rotated.width == upright.height)
         #expect(rotated.height == upright.width)
+    }
+
+    @Test("Publication uses the crop approved during review")
+    func publicationUsesApprovedCrop() async throws {
+        let harness = try Harness()
+        defer { harness.cleanUp() }
+
+        // Deliberately differs from what automatic detection would find in the
+        // synthetic master. If publication runs detection again, the resulting
+        // file will have different dimensions and this regression test fails.
+        let bounds = PixelRect(x: 40, y: 50, width: 160, height: 210)
+        let approved = CropAnalysis(
+            sourceWidth: 520,
+            sourceHeight: 700,
+            dpi: 600,
+            mediaBounds: PixelRect(x: 50, y: 60, width: 140, height: 190),
+            requestedCropBounds: bounds,
+            availableCropBounds: bounds,
+            requestedInsets: PixelInsets(top: 10, right: 10, bottom: 10, left: 10),
+            insufficientEdges: [],
+            threshold: 1,
+            confidence: 1,
+            deskew: nil,
+            outputWidth: bounds.width,
+            outputHeight: bounds.height
+        )
+        let side = PublicationSide(
+            masterURL: harness.masterURL,
+            rotation: .zero,
+            approvedCrop: approved
+        )
+        let request = PublicationRequest(
+            batchName: try BatchName("aug01-sale"),
+            destinationRoot: harness.destinationRoot,
+            cards: [PublicationCard(sheetNumber: 114, front: side, back: side)],
+            margins: try ScanMargins(all: 1)
+        )
+
+        let receipt = try await BatchPublisher().publish(request)
+        let front = receipt.publishedFolderURL.appending(path: "scan_000114_F.jpg")
+        let size = try harness.pixelSize(of: front)
+        #expect(size.width == bounds.width)
+        #expect(size.height == bounds.height)
     }
 
     @Test(

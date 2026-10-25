@@ -869,6 +869,7 @@ private struct ScanSideCard: View {
 private struct PreviewRequest: Equatable {
     let url: URL?
     let crop: PublishedCrop?
+    let adjustments: PostProcessingAdjustments
 }
 
 private struct ScanImageContent: View {
@@ -909,14 +910,19 @@ private struct ScanImageContent: View {
         // be written rather than the whole scan frame. Until analysis lands the
         // preview is the uncropped master, which is honest: nothing yet knows
         // where the card is.
-        .task(id: PreviewRequest(url: scan.imageURL, crop: scan.publishedCrop)) {
+        .task(id: PreviewRequest(
+            url: scan.imageURL,
+            crop: scan.publishedCrop,
+            adjustments: scan.postProcessingAdjustments
+        )) {
             guard let url = scan.imageURL else {
                 preview = nil
                 return
             }
             preview = await ThumbnailStore.shared.thumbnail(
                 for: url,
-                croppedTo: scan.publishedCrop
+                croppedTo: scan.publishedCrop,
+                adjustments: scan.postProcessingAdjustments
             )
         }
     }

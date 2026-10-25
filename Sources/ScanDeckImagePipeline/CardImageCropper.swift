@@ -1,103 +1,9 @@
 import CoreGraphics
+import CoreImage
 import Foundation
 import ImageIO
 import ScanDeckCore
 import UniformTypeIdentifiers
-
-public struct PixelRect: Codable, Equatable, Hashable, Sendable {
-    public let x: Int
-    public let y: Int
-    public let width: Int
-    public let height: Int
-
-    public init(x: Int, y: Int, width: Int, height: Int) {
-        self.x = x
-        self.y = y
-        self.width = width
-        self.height = height
-    }
-
-    public var maxX: Int { x + width }
-    public var maxY: Int { y + height }
-
-    func intersection(width sourceWidth: Int, height sourceHeight: Int)
-        -> PixelRect
-    {
-        let minimumX = max(0, x)
-        let minimumY = max(0, y)
-        let maximumX = min(sourceWidth, maxX)
-        let maximumY = min(sourceHeight, maxY)
-        return PixelRect(
-            x: minimumX,
-            y: minimumY,
-            width: max(0, maximumX - minimumX),
-            height: max(0, maximumY - minimumY)
-        )
-    }
-}
-
-public struct CropAnalysis: Codable, Equatable, Sendable {
-    public let sourceWidth: Int
-    public let sourceHeight: Int
-    public let dpi: Int
-    /// The axis-aligned bounding box of the detected media, on the **original**
-    /// pixels.
-    ///
-    /// Deskew deliberately does not change this. It is what
-    /// `MarginAssessment.sufficient(mediaSize:)` carries into the reducer, so
-    /// it is the input the 24 px / 140 px pair thresholds were calibrated on
-    /// and the value every stored `AcceptedPairSizeMismatch` was recorded
-    /// against — and `covers` is exact equality on both footprints, so
-    /// redefining it would return every card an operator has overruled to
-    /// blocked on the next launch. The squared footprint is derivable from
-    /// this and `tiltDegrees` for anything that wants it.
-    public let mediaBounds: PixelRect
-    /// The region of the source the published image is taken from. When
-    /// `tiltDegrees` is non-nil this is the **bounding box** of a rotated
-    /// rectangle rather than the rectangle itself, which makes the containment
-    /// test conservative: a card refused here would in fact have fitted. That
-    /// is the safe direction for invariant #2, and the margin it costs is
-    /// ~60 px at 3° against a measured worst-case clearance of 296 px.
-    public let requestedCropBounds: PixelRect
-    public let availableCropBounds: PixelRect
-    public let requestedInsets: PixelInsets
-    public let insufficientEdges: Set<ScanEdge>
-    public let threshold: UInt8
-    public let confidence: Double
-    /// How the published image will be squared, or `nil` to copy pixels
-    /// through untouched.
-    ///
-    /// `nil` is the honest answer in five distinct cases, all decided in
-    /// `MediaTiltEstimator`: the media's edges could not be fitted, fewer than
-    /// four of them were, they disagree, the angle is below the floor where
-    /// correcting it would be fitting noise, or it is past the ceiling where
-    /// the sheet is misfed rather than tilted. In every one of them the card
-    /// publishes exactly as it did before deskew existed.
-    public let deskew: Deskew?
-
-    public struct Deskew: Codable, Equatable, Sendable {
-        public let angleDegrees: Double
-        /// The media's centre and true side lengths, measured from where its
-        /// four edges lie rather than inferred from `mediaBounds` — see
-        /// `MediaTiltEstimator.Reading.squaredRectangle`.
-        public let centreX: Double
-        public let centreY: Double
-        public let mediaWidth: Double
-        public let mediaHeight: Double
-    }
-
-    public var tiltDegrees: Double? { deskew?.angleDegrees }
-    /// The published image's pixel dimensions. Equal to `requestedCropBounds`
-    /// when nothing is rotated; smaller than it when something is, because a
-    /// squared crop fits inside the bounding box of its own rotation.
-    public let outputWidth: Int
-    public let outputHeight: Int
-
-    public var isPublishable: Bool {
-        insufficientEdges.isEmpty
-            && requestedCropBounds == availableCropBounds
-    }
-}
 
 public struct CropOutput: Equatable, Sendable {
     public let analysis: CropAnalysis
@@ -115,6 +21,7 @@ public enum CardImageCropperError: Error, LocalizedError, Equatable, Sendable {
     case cannotCropImage
     case cannotCreateDestination
     case cannotWriteDestination
+    case approvedCropDoesNotMatchSource
 
     public var errorDescription: String? {
         switch self {
@@ -140,6 +47,8 @@ public enum CardImageCropperError: Error, LocalizedError, Equatable, Sendable {
             "The JPEG destination could not be created."
         case .cannotWriteDestination:
             "The cropped JPEG could not be written."
+        case .approvedCropDoesNotMatchSource:
+            "The approved crop no longer matches the captured image."
         }
     }
 }
@@ -616,18 +525,30 @@ public struct CardImageCropper: Sendable {
         allowInsufficientPreview: Bool = false,
         exportBackground: ExportBackground = .original,
         manualCrop: ManualCropRect? = nil,
-        pairedMediaSize: MediaPixelSize? = nil
+        pairedMediaSize: MediaPixelSize? = nil,
+        postProcessingAdjustments: PostProcessingAdjustments = .neutral,
+        approvedCrop: CropAnalysis? = nil
     ) throws -> CropOutput {
         let decoded = try decode(sourceURL)
-        let analysis = if let manualCrop {
-            try analyzeManualCrop(
+        let analysis: CropAnalysis
+        if let approvedCrop {
+            if approvedCrop.sourceWidth != decoded.width
+                || approvedCrop.sourceHeight != decoded.height
+                || approvedCrop.dpi != dpi
+                || !approvedCrop.isPublishable
+            {
+                throw CardImageCropperError.approvedCropDoesNotMatchSource
+            }
+            analysis = approvedCrop
+        } else if let manualCrop {
+            analysis = try analyzeManualCrop(
                 manualCrop,
                 decoded: decoded,
                 margins: margins,
                 dpi: dpi
             )
         } else {
-            try analyze(
+            analysis = try analyze(
                 decoded: decoded,
                 margins: margins,
                 dpi: dpi,
@@ -709,7 +630,8 @@ public struct CardImageCropper: Sendable {
             analysis: analysis,
             cropBounds: cropBounds
         )
-        let oriented = try rotate(prepared, by: rotation)
+        let adjusted = try ImageAdjuster.apply(postProcessingAdjustments, to: prepared)
+        let oriented = try rotate(adjusted, by: rotation)
         CGImageDestinationAddImage(
             destination,
             oriented,

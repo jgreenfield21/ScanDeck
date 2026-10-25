@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ScanDeckCore
 import ScanDeckImagePipeline
 
 /// Where a master's published crop falls, and how big the master is.
@@ -38,14 +39,15 @@ final class ThumbnailStore {
     private struct PreviewKey: Hashable {
         let url: URL
         let crop: PublishedCrop?
+        let adjustments: PostProcessingAdjustments
 
         var cacheKey: NSString {
-            guard let crop else {
-                return url.absoluteString as NSString
-            }
-            return "\(url.absoluteString)#crop=\(crop.bounds.x),\(crop.bounds.y)"
-                .appending(",\(crop.bounds.width),\(crop.bounds.height)")
-                as NSString
+            let cropDescription = crop.map {
+                "\($0.bounds.x),\($0.bounds.y),\($0.bounds.width),\($0.bounds.height)"
+            } ?? "full"
+            return "\(url.absoluteString)#crop=\(cropDescription)"
+                .appending("#brightness=\(adjustments.brightness)")
+                .appending("#contrast=\(adjustments.contrast)") as NSString
         }
     }
 
@@ -78,9 +80,10 @@ final class ThumbnailStore {
     /// reads as a bad one, and a genuinely bad crop is invisible.
     func thumbnail(
         for url: URL,
-        croppedTo crop: PublishedCrop? = nil
+        croppedTo crop: PublishedCrop? = nil,
+        adjustments: PostProcessingAdjustments = .neutral
     ) async -> CGImage? {
-        let key = PreviewKey(url: url, crop: crop)
+        let key = PreviewKey(url: url, crop: crop, adjustments: adjustments)
         if let cached = cache.object(forKey: key.cacheKey) {
             return cached.image
         }
@@ -94,10 +97,8 @@ final class ThumbnailStore {
             guard let decoded = try? decode(url, maximumPixelSize) else {
                 return nil
             }
-            guard let crop else {
-                return decoded
-            }
-            return Self.trim(decoded, to: crop) ?? decoded
+            let trimmed = crop.flatMap { Self.trim(decoded, to: $0) } ?? decoded
+            return try? ImageAdjuster.apply(adjustments, to: trimmed)
         }
         inFlight[key] = task
 

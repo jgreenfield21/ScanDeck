@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import ScanDeckCore
 import ScanDeckImagePipeline
 import Testing
 import UniformTypeIdentifiers

@@ -64,6 +64,7 @@ struct ScanSideViewData: Identifiable, Equatable, Sendable {
     let rotation: QuarterTurns
     let marginAssessment: MarginAssessment
     let manualCrop: ManualCropRect?
+    let postProcessingAdjustments: PostProcessingAdjustments
 
     /// Where the published crop falls inside the master.
     ///
@@ -605,25 +606,25 @@ struct RecoveredBatchViewData: Identifiable, Equatable, Sendable {
 
 /// A margin verdict plus what the same analysis already learned about framing.
 ///
-/// The crop bounds are presentation-only and deliberately do not enter
-/// `BatchSession`: the reducer decides whether a side is publishable, and the
-/// pixels it lands on are the app's business. They ride along because the
-/// analysis that produces the verdict has already computed them, so showing the
-/// operator a true preview costs nothing extra.
+/// The preview crop and durable export recipe come from the same analysis so
+/// review and publication cannot disagree about the detected boundary.
 struct MarginAssessmentOutcome: Sendable {
     let assessment: MarginAssessment
     let publishedCrop: PublishedCrop?
+    let approvedCrop: CropAnalysis?
     let suggestedRotation: QuarterTurns?
     let detectedMediaSize: MediaPixelSize?
 
     init(
         assessment: MarginAssessment,
         publishedCrop: PublishedCrop?,
+        approvedCrop: CropAnalysis? = nil,
         suggestedRotation: QuarterTurns? = nil,
         detectedMediaSize: MediaPixelSize? = nil
     ) {
         self.assessment = assessment
         self.publishedCrop = publishedCrop
+        self.approvedCrop = approvedCrop
         self.suggestedRotation = suggestedRotation
         self.detectedMediaSize = detectedMediaSize
     }
@@ -1259,6 +1260,7 @@ final class ScanDeckPresentationModel {
             rotation: scannedSide.rotation,
             marginAssessment: scannedSide.marginAssessment,
             manualCrop: scannedSide.manualCrop,
+            postProcessingAdjustments: scannedSide.postProcessingAdjustments ?? .neutral,
             publishedCrop: publishedCrops[scannedSide.masterID]
         )
     }
@@ -2266,6 +2268,21 @@ final class ScanDeckPresentationModel {
         crop: ManualCropRect?
     ) {
         dispatch(.setManualCrop(cardID: cardID, side: side, crop: crop))
+        selectedCardID = cardID
+    }
+
+    func setPostProcessingAdjustments(
+        cardID: CardID,
+        side: OutputSide,
+        adjustments: PostProcessingAdjustments
+    ) {
+        dispatch(
+            .setPostProcessingAdjustments(
+                cardID: cardID,
+                side: side,
+                adjustments: adjustments
+            )
+        )
         selectedCardID = cardID
     }
 
@@ -3602,12 +3619,31 @@ final class ScanDeckPresentationModel {
                         )
                     )
                 )
-                notice = ScanDeckNotice(
-                    kind: .error,
-                    title: "Batch could not be completed",
-                    message: "\(error.localizedDescription) The batch folder was "
-                        + "not created and every card is still here."
-                )
+
+                if let publisherError = error as? BatchPublisherError,
+                   case let .fileFailed(sheetNumber, side, _) = publisherError,
+                   let card = candidate.cards.first(where: {
+                       $0.provisionalSheetNumber == sheetNumber
+                   })
+                {
+                    notice = ScanDeckNotice(
+                        kind: .error,
+                        title: "Card \(SheetNumber.formatted(sheetNumber)) needs attention",
+                        message: "\(error.localizedDescription) ScanDeck selected this "
+                            + "card. Use Crop \(side.title) to approve the physical card "
+                            + "boundary, or replace the card and scan it again. The batch "
+                            + "folder was not created and every card is still here.",
+                        cardID: card.id
+                    )
+                    reveal(card.id)
+                } else {
+                    notice = ScanDeckNotice(
+                        kind: .error,
+                        title: "Batch could not be completed",
+                        message: "\(error.localizedDescription) The batch folder was "
+                            + "not created and every card is still here."
+                    )
+                }
             }
         }
     }
@@ -3837,10 +3873,11 @@ final class ScanDeckPresentationModel {
             detectedMediaSizes[masterID] = detectedMediaSize
         }
         let effects = try? BatchSessionReducer.reduce(
-            .marginAssessed(
+            .cropApproved(
                 masterID: masterID,
                 rotation: rotation,
-                result: outcome.assessment
+                result: outcome.assessment,
+                approvedCrop: outcome.approvedCrop
             ),
             into: &candidate
         )

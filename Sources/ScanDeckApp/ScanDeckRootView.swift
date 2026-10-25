@@ -1,4 +1,5 @@
 import ScanDeckCore
+import ScanDeckScanner
 import SwiftUI
 
 struct ScanDeckRootView: View {
@@ -580,6 +581,82 @@ private struct BatchSetupBlockReason: View {
     }
 }
 
+private struct ScannerImageAdjustmentsView: View {
+    @Binding var adjustments: ScannerImageAdjustments
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Scanner image")
+                        .font(.headline)
+                    Text("Applied by the scanner to every pass in this batch")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Reset") {
+                    adjustments = .neutral
+                }
+                .disabled(adjustments == .neutral)
+            }
+
+            adjustmentRow(
+                title: "Brightness",
+                value: brightness,
+                accessibilityHint: "Darkens or lightens the scanner capture"
+            )
+            adjustmentRow(
+                title: "Contrast",
+                value: contrast,
+                accessibilityHint: "Decreases or increases separation between tones"
+            )
+
+            Label("Color stays at 8-bit RGB for archival output.", systemImage: "paintpalette")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(14)
+        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+    }
+
+    private func adjustmentRow(
+        title: LocalizedStringKey,
+        value: Binding<Double>,
+        accessibilityHint: LocalizedStringKey
+    ) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .frame(width: 76, alignment: .leading)
+            Slider(value: value, in: -100...100, step: 5) {
+                Text(title)
+            } minimumValueLabel: {
+                Image(systemName: "minus")
+            } maximumValueLabel: {
+                Image(systemName: "plus")
+            }
+            Text(value.wrappedValue, format: .number.sign(strategy: .always()))
+                .monospacedDigit()
+                .frame(width: 42, alignment: .trailing)
+        }
+        .accessibilityHint(accessibilityHint)
+    }
+
+    private var brightness: Binding<Double> {
+        Binding(
+            get: { Double(adjustments.brightness) },
+            set: { adjustments.brightness = Int($0) }
+        )
+    }
+
+    private var contrast: Binding<Double> {
+        Binding(
+            get: { Double(adjustments.contrast) },
+            set: { adjustments.contrast = Int($0) }
+        )
+    }
+}
+
 struct BatchSetupView: View {
     @Bindable var model: ScanDeckPresentationModel
     @FocusState private var nameIsFocused: Bool
@@ -666,6 +743,10 @@ struct BatchSetupView: View {
                             }
                         }
                     }
+
+                    ScannerImageAdjustmentsView(
+                        adjustments: $model.batchDraft.scannerImageAdjustments
+                    )
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Destination")
@@ -1361,16 +1442,20 @@ private struct ScanDeckInspector: View {
     let model: ScanDeckPresentationModel
 
     var body: some View {
-        Group {
-            if let card = model.selectedCard {
+        if let card = model.selectedCard {
+            ScrollView {
                 CardInspector(model: model, card: card)
-            } else if let batch = model.activeBatch {
-                BatchInspector(model: model, batch: batch)
-            } else {
-                ProfileInspector(profile: model.profiles.first)
+                    .padding(18)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
             }
+            .id(card.id)
+        } else if let batch = model.activeBatch {
+            BatchInspector(model: model, batch: batch)
+                .padding(18)
+        } else {
+            ProfileInspector(profile: model.profiles.first)
+                .padding(18)
         }
-        .padding(18)
     }
 }
 
@@ -1399,6 +1484,11 @@ private struct CardInspector: View {
                 InspectorRow(title: "Front", side: card.front)
                 InspectorRow(title: "Back", side: card.back)
             }
+
+            Divider()
+
+            CardImageAdjustmentsView(model: model, card: card)
+                .id(card.id)
 
             Divider()
 
@@ -1432,6 +1522,94 @@ private struct CardInspector: View {
 
             Spacer()
         }
+    }
+}
+
+private struct CardImageAdjustmentsView: View {
+    let model: ScanDeckPresentationModel
+    let card: CardPairViewData
+    @State private var selectedSide: OutputSide = .front
+
+    private var scan: ScanSideViewData? { card.side(selectedSide) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Image adjustments")
+                .font(.headline)
+
+            Picker("Side", selection: $selectedSide) {
+                Text("Front").tag(OutputSide.front)
+                Text("Back").tag(OutputSide.back)
+            }
+            .pickerStyle(.segmented)
+
+            adjustmentRow(title: "Brightness", value: brightness)
+            adjustmentRow(title: "Contrast", value: contrast)
+
+            Button("Reset") {
+                model.setPostProcessingAdjustments(
+                    cardID: card.id,
+                    side: selectedSide,
+                    adjustments: .neutral
+                )
+            }
+            .disabled(scan == nil || scan?.postProcessingAdjustments == .neutral)
+
+            Text("The original scan is preserved. Adjustments appear in the preview and exported JPEG.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .disabled(scan == nil)
+    }
+
+    private func adjustmentRow(
+        title: LocalizedStringKey,
+        value: Binding<Double>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(title)
+                Spacer()
+                Text(value.wrappedValue, format: .number.sign(strategy: .always()))
+                    .monospacedDigit()
+            }
+            Slider(value: value, in: -100...100, step: 5)
+        }
+    }
+
+    private var brightness: Binding<Double> {
+        Binding(
+            get: { Double(scan?.postProcessingAdjustments.brightness ?? 0) },
+            set: { value in
+                let current = scan?.postProcessingAdjustments ?? .neutral
+                model.setPostProcessingAdjustments(
+                    cardID: card.id,
+                    side: selectedSide,
+                    adjustments: PostProcessingAdjustments(
+                        brightness: Int(value),
+                        contrast: current.contrast
+                    )
+                )
+            }
+        )
+    }
+
+    private var contrast: Binding<Double> {
+        Binding(
+            get: { Double(scan?.postProcessingAdjustments.contrast ?? 0) },
+            set: { value in
+                let current = scan?.postProcessingAdjustments ?? .neutral
+                model.setPostProcessingAdjustments(
+                    cardID: card.id,
+                    side: selectedSide,
+                    adjustments: PostProcessingAdjustments(
+                        brightness: current.brightness,
+                        contrast: Int(value)
+                    )
+                )
+            }
+        )
     }
 }
 

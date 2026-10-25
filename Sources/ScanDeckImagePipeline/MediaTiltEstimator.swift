@@ -1,4 +1,5 @@
 import Foundation
+import ScanDeckCore
 
 /// Measures how far the media sits from square inside a captured frame.
 ///

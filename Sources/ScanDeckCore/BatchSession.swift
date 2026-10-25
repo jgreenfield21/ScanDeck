@@ -77,6 +77,20 @@ public enum RotationDirection: Sendable {
     case counterclockwise
 }
 
+public struct PostProcessingAdjustments: Codable, Equatable, Hashable, Sendable {
+    public let brightness: Int
+    public let contrast: Int
+
+    public static let neutral = PostProcessingAdjustments()
+
+    public init(brightness: Int = 0, contrast: Int = 0) {
+        self.brightness = min(max(brightness, -100), 100)
+        self.contrast = min(max(contrast, -100), 100)
+    }
+
+    public var isNeutral: Bool { self == .neutral }
+}
+
 /// The pixel footprint of the physical item one side captured, measured on the
 /// master before any rotation is applied.
 ///
@@ -236,19 +250,25 @@ public struct ScannedSide: Codable, Equatable, Sendable {
     public internal(set) var rotation: QuarterTurns
     public internal(set) var marginAssessment: MarginAssessment
     public internal(set) var manualCrop: ManualCropRect?
+    public internal(set) var postProcessingAdjustments: PostProcessingAdjustments?
+    public internal(set) var approvedCrop: CropAnalysis?
 
     public init(
         masterID: MasterID,
         captureSequence: UInt64,
         rotation: QuarterTurns = .zero,
         marginAssessment: MarginAssessment = .pending,
-        manualCrop: ManualCropRect? = nil
+        manualCrop: ManualCropRect? = nil,
+        postProcessingAdjustments: PostProcessingAdjustments? = nil,
+        approvedCrop: CropAnalysis? = nil
     ) {
         self.masterID = masterID
         self.captureSequence = captureSequence
         self.rotation = rotation
         self.marginAssessment = marginAssessment
         self.manualCrop = manualCrop
+        self.postProcessingAdjustments = postProcessingAdjustments
+        self.approvedCrop = approvedCrop
     }
 }
 
@@ -615,17 +635,23 @@ public struct CompletionSide: Codable, Equatable, Sendable {
     public let rotation: QuarterTurns
     public let manualCrop: ManualCropRect?
     public let mediaSize: MediaPixelSize?
+    public let postProcessingAdjustments: PostProcessingAdjustments?
+    public let approvedCrop: CropAnalysis?
 
     public init(
         masterID: MasterID,
         rotation: QuarterTurns,
         manualCrop: ManualCropRect? = nil,
-        mediaSize: MediaPixelSize? = nil
+        mediaSize: MediaPixelSize? = nil,
+        postProcessingAdjustments: PostProcessingAdjustments? = nil,
+        approvedCrop: CropAnalysis? = nil
     ) {
         self.masterID = masterID
         self.rotation = rotation
         self.manualCrop = manualCrop
         self.mediaSize = mediaSize
+        self.postProcessingAdjustments = postProcessingAdjustments
+        self.approvedCrop = approvedCrop
     }
 }
 
@@ -678,6 +704,12 @@ public enum BatchAction: Sendable {
         rotation: QuarterTurns,
         result: MarginAssessment
     )
+    case cropApproved(
+        masterID: MasterID,
+        rotation: QuarterTurns,
+        result: MarginAssessment,
+        approvedCrop: CropAnalysis?
+    )
     case automaticallyOrient(
         masterID: MasterID,
         expectedRotation: QuarterTurns,
@@ -691,6 +723,11 @@ public enum BatchAction: Sendable {
         direction: RotationDirection
     )
     case setManualCrop(cardID: CardID, side: OutputSide, crop: ManualCropRect?)
+    case setPostProcessingAdjustments(
+        cardID: CardID,
+        side: OutputSide,
+        adjustments: PostProcessingAdjustments
+    )
     case deleteSide(cardID: CardID, side: OutputSide)
     case deleteCard(cardID: CardID)
     /// The operator's decision to publish a card whose two sides disagree past
@@ -1086,7 +1123,16 @@ private extension BatchSession {
             return try applyMarginAssessment(
                 masterID: masterID,
                 rotation: rotation,
-                result: result
+                result: result,
+                approvedCrop: nil
+            )
+
+        case let .cropApproved(masterID, rotation, result, approvedCrop):
+            return try applyMarginAssessment(
+                masterID: masterID,
+                rotation: rotation,
+                result: result,
+                approvedCrop: approvedCrop
             )
 
         case let .automaticallyOrient(masterID, expectedRotation, rotation):
@@ -1111,6 +1157,13 @@ private extension BatchSession {
 
         case let .setManualCrop(cardID, side, crop):
             return try setManualCrop(cardID: cardID, side: side, crop: crop)
+
+        case let .setPostProcessingAdjustments(cardID, side, adjustments):
+            return try setPostProcessingAdjustments(
+                cardID: cardID,
+                side: side,
+                adjustments: adjustments
+            )
 
         case let .deleteSide(cardID, side):
             return try deleteSide(cardID: cardID, side: side)
@@ -1328,7 +1381,8 @@ private extension BatchSession {
     mutating func applyMarginAssessment(
         masterID: MasterID,
         rotation: QuarterTurns,
-        result: MarginAssessment
+        result: MarginAssessment,
+        approvedCrop: CropAnalysis?
     ) throws -> [BatchEffect] {
         for index in cards.indices {
             guard case var .active(sides) = cards[index].disposition else {
@@ -1348,6 +1402,7 @@ private extension BatchSession {
                     )
                 }
                 scannedSide.marginAssessment = result
+                scannedSide.approvedCrop = approvedCrop
                 sides[side] = scannedSide
                 cards[index].disposition = .active(sides)
                 return []
@@ -1377,6 +1432,7 @@ private extension BatchSession {
             }
             var updated = staged
             updated[index].marginAssessment = result
+            updated[index].approvedCrop = approvedCrop
             activePass.operation = .retry(target: target, staged: updated)
 
         case let .replace(target, staged):
@@ -1394,6 +1450,7 @@ private extension BatchSession {
             }
             var updated = staged
             updated[index].marginAssessment = result
+            updated[index].approvedCrop = approvedCrop
             activePass.operation = .replace(target: target, staged: updated)
         }
 
@@ -1424,6 +1481,7 @@ private extension BatchSession {
                 let delta = (rotation.rawValue - expectedRotation.rawValue + 4) % 4
                 side.rotation = rotation
                 side.marginAssessment = .pending
+                side.approvedCrop = nil
                 sides[outputSide] = side
                 var changed = [side]
                 let partnerSide: OutputSide = outputSide == .front ? .back : .front
@@ -1437,6 +1495,7 @@ private extension BatchSession {
                    ) {
                     partner.rotation = partnerRotation
                     partner.marginAssessment = .pending
+                    partner.approvedCrop = nil
                     sides[partnerSide] = partner
                     changed.append(partner)
                 }
@@ -1458,7 +1517,10 @@ private extension BatchSession {
             guard staged[index].rotation == expectedRotation else { return [] }
             var updated = staged
             updated[index].rotation = rotation
-            if rotation != expectedRotation { updated[index].marginAssessment = .pending }
+            if rotation != expectedRotation {
+                updated[index].marginAssessment = .pending
+                updated[index].approvedCrop = nil
+            }
             activePass.operation = .retry(target: target, staged: updated)
             phase = .scanning(activePass)
             return rotation == expectedRotation ? [] : [effect(for: updated[index])]
@@ -1469,7 +1531,10 @@ private extension BatchSession {
             guard staged[index].rotation == expectedRotation else { return [] }
             var updated = staged
             updated[index].rotation = rotation
-            if rotation != expectedRotation { updated[index].marginAssessment = .pending }
+            if rotation != expectedRotation {
+                updated[index].marginAssessment = .pending
+                updated[index].approvedCrop = nil
+            }
             activePass.operation = .replace(target: target, staged: updated)
             phase = .scanning(activePass)
             return rotation == expectedRotation ? [] : [effect(for: updated[index])]
@@ -1591,6 +1656,7 @@ private extension BatchSession {
 
         scannedSide.rotation = scannedSide.rotation.applying(direction)
         scannedSide.marginAssessment = .pending
+        scannedSide.approvedCrop = nil
         sides[side] = scannedSide
         cards[index].disposition = .active(sides)
 
@@ -1621,6 +1687,7 @@ private extension BatchSession {
         }
         scannedSide.manualCrop = crop
         scannedSide.marginAssessment = .pending
+        scannedSide.approvedCrop = nil
         sides[side] = scannedSide
         cards[index].disposition = .active(sides)
         cards[index].acceptedPairSizeMismatch = nil
@@ -1632,6 +1699,25 @@ private extension BatchSession {
                 requestedMargins: requestedMargins
             )
         ]
+    }
+
+    mutating func setPostProcessingAdjustments(
+        cardID: CardID,
+        side: OutputSide,
+        adjustments: PostProcessingAdjustments
+    ) throws -> [BatchEffect] {
+        try requireReviewPhase()
+        let index = try activeCardIndex(for: cardID)
+        guard case var .active(sides) = cards[index].disposition,
+              var scannedSide = sides[side]
+        else {
+            throw BatchSessionError.sideNotPresent(cardID: cardID, side: side)
+        }
+
+        scannedSide.postProcessingAdjustments = adjustments.isNeutral ? nil : adjustments
+        sides[side] = scannedSide
+        cards[index].disposition = .active(sides)
+        return []
     }
 
     mutating func deleteSide(
@@ -1807,13 +1893,17 @@ private extension BatchSession {
                     masterID: front.masterID,
                     rotation: front.rotation,
                     manualCrop: front.manualCrop,
-                    mediaSize: front.marginAssessment.mediaSize
+                    mediaSize: front.marginAssessment.mediaSize,
+                    postProcessingAdjustments: front.postProcessingAdjustments,
+                    approvedCrop: front.approvedCrop
                 ),
                 back: CompletionSide(
                     masterID: back.masterID,
                     rotation: back.rotation,
                     manualCrop: back.manualCrop,
-                    mediaSize: back.marginAssessment.mediaSize
+                    mediaSize: back.marginAssessment.mediaSize,
+                    postProcessingAdjustments: back.postProcessingAdjustments,
+                    approvedCrop: back.approvedCrop
                 )
             )
         }

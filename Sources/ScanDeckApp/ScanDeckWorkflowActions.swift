@@ -127,6 +127,7 @@ final class ScanDeckWorkflowActions: ScanDeckAppActions {
                 sourceWidth: analysis.sourceWidth,
                 sourceHeight: analysis.sourceHeight
             ),
+            approvedCrop: analysis.isPublishable ? analysis : nil,
             suggestedRotation: suggestedRotation,
             detectedMediaSize: MediaPixelSize(
                 width: analysis.mediaBounds.width,
@@ -456,7 +457,9 @@ final class ScanDeckWorkflowActions: ScanDeckAppActions {
             masterURL: url,
             rotation: completionSide.rotation,
             manualCrop: completionSide.manualCrop,
-            pairedMediaSize: pairedMediaSize
+            pairedMediaSize: pairedMediaSize,
+            postProcessingAdjustments: completionSide.postProcessingAdjustments ?? .neutral,
+            approvedCrop: completionSide.approvedCrop
         )
     }
 

@@ -7,17 +7,23 @@ public struct PublicationSide: Equatable, Sendable {
     public let rotation: QuarterTurns
     public let manualCrop: ManualCropRect?
     public let pairedMediaSize: MediaPixelSize?
+    public let postProcessingAdjustments: PostProcessingAdjustments
+    public let approvedCrop: CropAnalysis?
 
     public init(
         masterURL: URL,
         rotation: QuarterTurns,
         manualCrop: ManualCropRect? = nil,
-        pairedMediaSize: MediaPixelSize? = nil
+        pairedMediaSize: MediaPixelSize? = nil,
+        postProcessingAdjustments: PostProcessingAdjustments = .neutral,
+        approvedCrop: CropAnalysis? = nil
     ) {
         self.masterURL = masterURL
         self.rotation = rotation
         self.manualCrop = manualCrop
         self.pairedMediaSize = pairedMediaSize
+        self.postProcessingAdjustments = postProcessingAdjustments
+        self.approvedCrop = approvedCrop
     }
 }
 
@@ -98,6 +104,7 @@ public enum BatchPublisherError: Error, Equatable, LocalizedError, Sendable {
     case batchFolderAlreadyExists(URL)
     case filenameCollision(String)
     case stagingFailed(String)
+    case fileFailed(sheetNumber: UInt64, side: OutputSide, reason: String)
 
     public var errorDescription: String? {
         switch self {
@@ -113,6 +120,10 @@ public enum BatchPublisherError: Error, Equatable, LocalizedError, Sendable {
             "Two images would be written as \(name)."
         case let .stagingFailed(reason):
             "The batch could not be staged: \(reason)"
+        case let .fileFailed(sheetNumber, side, reason):
+            "Card \(String(format: "%06llu", sheetNumber))'s "
+                + "\(side == .front ? "front" : "back") image could not be published: "
+                + reason
         }
     }
 }
@@ -272,19 +283,29 @@ public struct BatchPublisher: Sendable {
                     // pool of its own to drain them into. Without it four
                     // workers accumulate 800 files' worth of images before
                     // anything is released.
-                    try autoreleasepool {
-                        try cropper.crop(
-                            sourceURL: item.side.masterURL,
-                            destinationURL: destination,
-                            margins: margins,
-                            dpi: dpi,
-                            quality: quality,
-                            rotation: item.side.rotation,
-                            exportBackground: exportBackground,
-                            manualCrop: item.side.manualCrop,
-                            pairedMediaSize: item.side.pairedMediaSize
+                    do {
+                        try autoreleasepool {
+                            try cropper.crop(
+                                sourceURL: item.image.masterURL,
+                                destinationURL: destination,
+                                margins: margins,
+                                dpi: dpi,
+                                quality: quality,
+                                rotation: item.image.rotation,
+                                exportBackground: exportBackground,
+                                manualCrop: item.image.manualCrop,
+                                pairedMediaSize: item.image.pairedMediaSize,
+                                postProcessingAdjustments: item.image.postProcessingAdjustments,
+                                approvedCrop: item.image.approvedCrop
+                            )
+                            try DurableFile.flush(destination)
+                        }
+                    } catch {
+                        throw BatchPublisherError.fileFailed(
+                            sheetNumber: item.sheetNumber,
+                            side: item.side,
+                            reason: error.localizedDescription
                         )
-                        try DurableFile.flush(destination)
                     }
                 }
             }
@@ -307,7 +328,9 @@ public struct BatchPublisher: Sendable {
 
     private struct PlannedFile: Sendable {
         let fileName: String
-        let side: PublicationSide
+        let sheetNumber: UInt64
+        let side: OutputSide
+        let image: PublicationSide
     }
 
     /// Resolves every filename before writing anything, so a collision fails
@@ -330,7 +353,14 @@ public struct BatchPublisher: Sendable {
                 guard seen.insert(name).inserted else {
                     throw BatchPublisherError.filenameCollision(name)
                 }
-                plan.append(PlannedFile(fileName: name, side: image))
+                plan.append(
+                    PlannedFile(
+                        fileName: name,
+                        sheetNumber: card.sheetNumber,
+                        side: side,
+                        image: image
+                    )
+                )
             }
         }
         return plan
