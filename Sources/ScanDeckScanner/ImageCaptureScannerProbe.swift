@@ -696,6 +696,16 @@ public final class ImageCaptureScannerProbe: NSObject,
         guard feeder.supportedResolutions.contains(Self.scanResolutionDPI) else {
             throw ProbeError.unsupported("\(Self.scanResolutionDPI) dpi")
         }
+
+        let supportedBitDepths = feeder.supportedBitDepths.sorted()
+        let supportedBitDepthDescription = supportedBitDepths
+            .map(String.init)
+            .joined(separator: ", ")
+        emit(
+            "Supported RGB bit depths per channel: "
+                + "\(supportedBitDepthDescription.isEmpty ? "none" : supportedBitDepthDescription)."
+        )
+
         guard feeder.supportedBitDepths.contains(
             Int(ICScannerBitDepth.depth8Bits.rawValue)
         ) else {
