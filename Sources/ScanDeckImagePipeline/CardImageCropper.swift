@@ -44,9 +44,9 @@ public enum CardImageCropperError: Error, LocalizedError, Equatable, Sendable {
         case .cannotCropImage:
             "The detected crop could not be applied."
         case .cannotCreateDestination:
-            "The JPEG destination could not be created."
+            "The PNG destination could not be created."
         case .cannotWriteDestination:
-            "The cropped JPEG could not be written."
+            "The cropped PNG could not be written."
         case .approvedCropDoesNotMatchSource:
             "The approved crop no longer matches the captured image."
         }
@@ -511,7 +511,7 @@ public struct CardImageCropper: Sendable {
             : nil
     }
 
-    /// Writes a JPEG crop. Insufficient-margin scans are rejected unless this
+    /// Writes a lossless PNG crop. Insufficient-margin scans are rejected unless this
     /// is explicitly a review preview, in which case the source intersection is
     /// written and the analysis remains marked non-publishable.
     @discardableResult
@@ -520,7 +520,7 @@ public struct CardImageCropper: Sendable {
         destinationURL: URL,
         margins: ScanMargins = .cardDefault,
         dpi: Int = 600,
-        quality: Double = 0.95,
+        quality _: Double = 0.95,
         rotation: QuarterTurns = .zero,
         allowInsufficientPreview: Bool = false,
         exportBackground: ExportBackground = .original,
@@ -602,27 +602,20 @@ public struct CardImageCropper: Sendable {
         )
         guard let destination = CGImageDestinationCreateWithURL(
             destinationURL as CFURL,
-            UTType.jpeg.identifier as CFString,
+            UTType.png.identifier as CFString,
             1,
             nil
         ) else {
             throw CardImageCropperError.cannotCreateDestination
         }
 
-        let clampedQuality = min(1, max(0, quality))
         let properties: [CFString: Any] = [
-            kCGImageDestinationLossyCompressionQuality: clampedQuality,
             kCGImagePropertyDPIWidth: dpi,
             kCGImagePropertyDPIHeight: dpi,
-            kCGImagePropertyJFIFDictionary: [
-                kCGImagePropertyJFIFXDensity: dpi,
-                kCGImagePropertyJFIFYDensity: dpi,
-                kCGImagePropertyJFIFDensityUnit: 1,
-            ],
         ]
         // Crop → rotate → encode, the order `SPEC.md` section 6.2 specifies.
         // Rotation is baked in here rather than written as EXIF orientation so
-        // the published JPEG is correct in every consumer, including
+        // the published PNG is correct in every consumer, including
         // carduploader.
         let prepared = try applyingExportBackground(
             exportBackground,

@@ -2,7 +2,7 @@
 
 A standalone, native macOS 26 batch-scanning app for Apple Silicon in the mold of PaperStream Capture — jobs/profiles, batches, counters, scan/review, and deliberate batch completion — with a modern UI. Designed so its output drops straight into the **carduploader** listing flow for trading-card sellers.
 
-**v1 in one sentence:** pick the job/profile, type a new batch name, feed the cards, glance at the front/back pairs, press Complete Batch — and `scan_000114_F.jpg` / `scan_000114_B.jpg` land in `<output root>/<batch>/`, each image showing the full card or outer holder with configurable real-scanner-background margins (3 mm per edge by default).
+**v1 in one sentence:** pick the job/profile, type a new batch name, feed the cards, glance at the front/back pairs, press Complete Batch — and `scan_000114_F.png` / `scan_000114_B.png` land in `<output root>/<batch>/`, each image showing the full card or outer holder with configurable real-scanner-background margins (3 mm per edge by default).
 
 ---
 
@@ -20,15 +20,15 @@ v1 is done when a seller can run their daily carduploader intake entirely inside
 
 1. **Scan** front + back of raw cards and cards in toploaders in one duplex ADF pass (600 dpi, 24-bit color).
 2. **Full-border output**: each side cropped to the outermost physical item (the raw card or its toploader) plus configurable per-edge margins of real scanner background (black), linked at **3 mm on all four edges by default**. Never synthetic padding — the border is genuine captured background, cropped from a larger frame. Buyers see true edges and centering. Since TICKET-039 that border may be **resampled**: squaring a tilted card interpolates every published pixel from captured neighbours. Nothing is invented and no edge is padded, so the letter holds, but "genuine captured background" now carries one more layer of meaning than it did — the operator accepted that trade explicitly, and §6.2 records the five rules that bound it.
-3. **Save** as `scan_<SheetCounter>_<OutputSide>.jpg` — six-digit persistent counter, `F`/`B` side token — into a **batch folder** named by the operator each run.
+3. **Save** as `scan_<SheetCounter>_<OutputSide>.png` — six-digit persistent counter, `F`/`B` side token — into a **batch folder** named by the operator each run.
 4. **Review then complete deliberately.** The final batch folder does not appear until the operator presses Complete Batch. No auto-completion in v1.
 
 The v1 media targets are **raw (bare) cards and cards in toploaders** — the operator's real workflow, stated during the first physical runs. The toploader is the primary tested path: real multi-card ADF batches have fed, jammed, recovered through the retry flow, and published. A card in a penny sleeve alone is never scanned. Semi-rigids remain unsupported until they pass physical thickness, transport, duplex, and image-quality testing on the fi-8170; a format that cannot pass safely stays explicitly unsupported rather than being forced through the ADF. (The fi driver's warning that sleeved/thick stock false-triggers ultrasonic multifeed detection is why that feature stays off — a driver fact, not a media promise.)
 
 ### The carduploader contract (fixed, not negotiable)
 carduploader is an existing, working listing tool; ScanDeck adapts to it, never the reverse:
-- JPEG images, front/back as separate files
-- Pairing by shared sheet number with `_F` / `_B` suffixes: `scan_000114_F.jpg` + `scan_000114_B.jpg`
+- PNG images, front/back as separate files
+- Pairing by shared sheet number with `_F` / `_B` suffixes: `scan_000114_F.png` + `scan_000114_B.png`
 - One folder per batch
 - Destination root is typically a Google Drive for Desktop folder, so batches upload in the background and are listable from anywhere. ScanDeck treats the destination as a plain folder — no Drive API, ever. ScanDeck guarantees locally atomic publication of the final batch folder; Google Drive may still upload or expose that folder's files incrementally, and cloud-level transactional visibility is outside the contract.
 
@@ -57,10 +57,10 @@ A **Job** (presented to the operator as a **Profile** tile) = scan settings + pr
 | Blank page skip | Off (backs are often near-blank; never drop them) | driver request — must override driver default On |
 | Multifeed detection | Off (sleeved stock false-triggers ultrasonic sensors) | driver request |
 | Pre-pick | Off | driver request |
-| Filename template | `scan_<SheetCounter>_<OutputSide>.jpg` | app naming engine |
+| Filename template | `scan_<SheetCounter>_<OutputSide>.png` | app naming engine |
 | Counter | six-digit, persistent per job, operator-editable/seedable | app |
 | Destination | user-picked folder + required-new per-run batch subfolder | app completion step |
-| Encoding | JPEG q95, 600 dpi metadata | app encoder |
+| Encoding | lossless PNG, 600 dpi metadata | app encoder |
 
 Naming engine v1 tokens: literal text, `<SheetCounter>` (zero-padded, width 6), `<OutputSide>` (`F`/`B`). Templates are data, not code — later tokens (date, batch name, job name) slot in without redesign.
 
@@ -89,7 +89,7 @@ Failure semantics: an incomplete card blocks both Continue Scanning and Complete
 - After completion, an explicitly confirmed centering check may add
   `<batch>/centering/` containing only centeringcheck.com's returned overlays,
   a centering-only CSV, cache metadata, and explanatory text. It never moves,
-  rewrites, or copies a published ScanDeck JPEG; interruption leaves the batch
+  rewrites, or copies a published ScanDeck PNG; interruption leaves the batch
   intact and a re-run resumes by content hash.
 - Google Drive for Desktop can observe and upload files on its own schedule. ScanDeck does not promise an atomic cloud upload or simultaneous visibility on other devices.
 
@@ -102,7 +102,7 @@ Failure semantics: an incomplete card blocks both Continue Scanning and Complete
 - **Duplex pairing**: pages alternate per sheet; pair (2n, 2n+1) with a per-job front-first/back-first switch (no explicit side metadata in ICA). An odd page count or interrupted duplex pass produces an **Incomplete card** row and a Retry prompt. Every Retry or Replace Card operation is a new, isolated one-card duplex pass; it must yield and validate a complete pair before the row changes. Replace Card atomically replaces both sides while retaining the provisional number, with no side-selection or old/new mixing. ScanDeck never infers a missing side or automatically re-pairs later cards. An incomplete row disables Continue Scanning as well as Complete Batch until Retry succeeds or Delete Card removes it.
 - **Errors**: multifeed/jam/cover-open arrive as `NSError` (`-9933` unsolicited scanner error, `-9931` failed-to-complete) carrying the driver's own localized strings ("Multifeed detected.", "Paper jammed in the ADF.") — surface them verbatim in the review UI. **One exception, and only one: an empty ADF chute (`0x03800320`, against `0x03800131` for a jam) is not a fault.** It is the normal end of a run — the operator stopped feeding and the next pass found nothing — and it reaches the app as a typed reason at the transport seam rather than as prose, so it can be reported as information ("The feeder is empty… N cards captured.") with the batch intact. The typing happens in `ScanDeckScanner`, which is the layer allowed to know driver codes; the app decides what to show from the case and never from the wording. Every other failure keeps the driver's sentence verbatim.
 - **Exclusive session**: ICA scanners are single-client — if Image Capture (or anything) holds the device we get `-9925/-9926`; detect, explain, and auto-resume via `scannerDeviceDidBecomeAvailable`. Each `requestScan` drains the currently loaded hopper; the explicit Continue Scanning action starts another pass in the same active batch when more media is loaded. The live fi-8170 driver can publish a stale `documentLoaded` value, so that property is only a UI hint; the request result and driver error are authoritative.
-- **Encode path**: v1 default is file-based transfer (`documentUTI = .jpeg`) — driver-encoded 600 dpi JPEG in, decode → crop → re-encode q95 out (one extra generation, visually lossless at this quality; identical to the proven interim pipeline). Memory-band transfer (raw in, single encode out) is an M1 measurement experiment, adopted only if it shows visible benefit.
+- **Encode path**: file-based transfer (`documentUTI = .png`) — lossless 600 dpi PNG in, decode → crop → lossless PNG out. The scanner must accept PNG output; delivered pages are validated as PNG before processing.
 - **Free future win**: driverless eSCL/AirScan network scanners surface through the same `ICDeviceBrowser` API — second-hardware support without a second stack.
 - **Fallback stack** if the ICA path ever dies: vendored open-source sane-backends (`fujitsu` backend rates the fi-8170 `good`, 04c5:15ff) behind an XPC helper. NAPS2's architecture (ImageCaptureCore-primary, SANE-fallback) independently validates this shape. Explicitly rejected: TWAIN (dead ecosystem), writing our own drivers (ExactScan's multi-year moat), and shipping against PFU's proprietary `libsanepfufs.dylib` (dlopen-able but license-blocked; research-spike curiosity only). NAPS2 itself is GPL-2.0-or-later — reference for QA checklists (its Apple-driver duplex bug history), never a dependency.
 
@@ -117,7 +117,7 @@ Failure semantics: an incomplete card blocks both Continue Scanning and Complete
 - **Past 140 px the operator may overrule the refusal, per card** (TICKET-037, asked for by the operator 2026-07-29 while `a real batch` sat blocked on one card). Complete Batch stays refused until they press Publish Anyway on that card and confirm a message that states both footprints, the millimetres between them, and that one of the two crops is therefore not the real border. Four rules make it an override rather than a hole: (1) the decision is a `BatchSession` action, so the reducer still owns every gate and the presentation model cannot clear a blocker by itself; (2) consent is recorded against the **two measured footprints**, not as a flag, so a Replace that re-measures the pair invalidates it and the gate returns — consent never transfers to numbers nobody was shown; (3) it is withdrawable, from the row it was granted on; (4) the card stays in `pairSizeWarnings` for the rest of the batch's life, so the row badge, the action-bar count and the completion screen all keep saying so, and `CompletionSummary.releasedWithAcceptedMismatches` records it apart from the cards TICKET-033 releases on its own authority. Only a card whose *sole* blocker is the disagreement is overridable; one that is also incomplete or short of real margin stays refused, because a button that visibly does nothing teaches the operator to distrust the control. What it buys is that a batch is never lost to one card — the alternative in practice was deleting it, which is what happened to `a real batch`'s 000188.
 - **A published batch is recorded so it can be found again** (TICKET-038). Publication clears the session record once the atomic rename and the counter commit are both durable, which left no trace that a batch had ever existed — so the app could not name one after a relaunch, and the post-publication centering pass was reachable only in the seconds the completion screen was on screen. `PublishedBatchStore` keeps name, card count, sheet range, destination bookmark, and both warning classes; the sidebar lists them and each has Show in Finder and Check Centering. The store is a convenience and is treated as one: an unreadable history reads as empty rather than throwing, because everything in it can be re-derived by looking in the destination folder. Folders already on disk can be imported, and an imported batch **must declare which filename suffix holds the artwork before it can be graded** — ScanDeck publishes artwork in `_F`, batches from before `deliveryOrder: .backFirst` have the card back there, front and back centering tolerances differ by **5×**, and no property of the files can tell them apart. Undeclared refuses; declared inverted passes `--swap-sides`. There is no default, because both candidate defaults report ruinous cards as flawless for half the operator's folders.
 - All-black frame → keep full frame, flag in review
-- Rotate 180° when the job says so and the driver didn't; encode JPEG q95 with correct DPI metadata
+- Rotate 180° when the job says so and the driver didn't; encode lossless PNG with correct DPI metadata
 - Implementation: vImage/CoreImage on raw buffers, off the main thread; review grid uses downsampled previews, 600 dpi masters stay in the on-disk session store
 
 ### 6.3 App shell

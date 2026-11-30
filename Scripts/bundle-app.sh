@@ -14,7 +14,7 @@ for argument in "$@"; do
             RUN_APP=true
             ;;
         --synthetic)
-            # The simulated page source still writes real JPEG masters, so crop
+            # The simulated page source still writes real PNG masters, so crop
             # analysis, margin verdicts, and atomic publication all run for
             # real. This is how to exercise the whole workflow without an
             # fi-8170, and how to reproduce a UI bug without feeding a card.

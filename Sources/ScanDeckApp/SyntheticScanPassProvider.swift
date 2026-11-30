@@ -38,7 +38,7 @@ final class SyntheticScannerInventorySource: ScannerInventorySource {
 
 /// Stands in for the scanner until the Image Capture adapter lands (TICKET-004).
 ///
-/// It writes real JPEG masters — a card-shaped block of colour on the scanner's
+/// It writes real PNG masters — a card-shaped block of colour on the scanner's
 /// black background — so crop analysis, margin verdicts, and atomic publication
 /// all run for real. Only the hardware is simulated. That keeps the demo honest
 /// and lets contributors without an fi-8170 exercise the whole workflow.
@@ -168,12 +168,12 @@ final class SyntheticScanPassProvider: ScanPassProviding {
         }
 
         let url = directory.appending(
-            path: "master-\(UUID().uuidString).jpg",
+            path: "master-\(UUID().uuidString).png",
             directoryHint: .notDirectory
         )
         guard let destination = CGImageDestinationCreateWithURL(
             url as CFURL,
-            UTType.jpeg.identifier as CFString,
+            UTType.png.identifier as CFString,
             1,
             nil
         ) else {
@@ -183,7 +183,6 @@ final class SyntheticScanPassProvider: ScanPassProviding {
             destination,
             image,
             [
-                kCGImageDestinationLossyCompressionQuality: 0.95,
                 kCGImagePropertyDPIWidth: dpi,
                 kCGImagePropertyDPIHeight: dpi,
             ] as CFDictionary

@@ -19,10 +19,10 @@ struct BatchPublisherTests {
 
         #expect(
             receipt.fileNames.sorted() == [
-                "scan_000114_B.jpg",
-                "scan_000114_F.jpg",
-                "scan_000115_B.jpg",
-                "scan_000115_F.jpg",
+                "scan_000114_B.png",
+                "scan_000114_F.png",
+                "scan_000115_B.png",
+                "scan_000115_F.png",
             ]
         )
         #expect(
@@ -44,11 +44,12 @@ struct BatchPublisherTests {
             harness.request(sheetNumbers: [114])
         )
         let file = receipt.publishedFolderURL.appending(
-            path: "scan_000114_F.jpg",
+            path: "scan_000114_F.png",
             directoryHint: .notDirectory
         )
 
         let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
+        #expect(CGImageSourceGetType(source) as String? == UTType.png.identifier)
         let properties = try #require(
             CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
         )
@@ -366,7 +367,7 @@ struct BatchPublisherTests {
         let request = harness.request(sheetNumbers: [114, 114])
 
         await #expect(
-            throws: BatchPublisherError.filenameCollision("scan_000114_F.jpg")
+            throws: BatchPublisherError.filenameCollision("scan_000114_F.png")
         ) {
             try await BatchPublisher().publish(request)
         }
@@ -415,11 +416,11 @@ struct BatchPublisherTests {
         let receipt = try await BatchPublisher().publish(request)
         let rotated = try harness.pixelSize(
             of: receipt.publishedFolderURL
-                .appending(path: "scan_000114_F.jpg")
+                .appending(path: "scan_000114_F.png")
         )
         let upright = try harness.pixelSize(
             of: receipt.publishedFolderURL
-                .appending(path: "scan_000114_B.jpg")
+                .appending(path: "scan_000114_B.png")
         )
 
         #expect(rotated.width == upright.height)
@@ -463,7 +464,7 @@ struct BatchPublisherTests {
         )
 
         let receipt = try await BatchPublisher().publish(request)
-        let front = receipt.publishedFolderURL.appending(path: "scan_000114_F.jpg")
+        let front = receipt.publishedFolderURL.appending(path: "scan_000114_F.png")
         let size = try harness.pixelSize(of: front)
         #expect(size.width == bounds.width)
         #expect(size.height == bounds.height)

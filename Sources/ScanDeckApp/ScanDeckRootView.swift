@@ -6,29 +6,42 @@ struct ScanDeckRootView: View {
     @Bindable var model: ScanDeckPresentationModel
 
     var body: some View {
-        NavigationSplitView {
-            ScanDeckSidebar(model: model)
-        } detail: {
-            workspace
-                .background {
-                    LinearGradient(
-                        colors: [
-                            Color.accentColor.opacity(0.055),
-                            Color.clear,
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .center
+        HStack(spacing: 0) {
+            NavigationSplitView {
+                ScanDeckSidebar(model: model)
+            } detail: {
+                workspace
+                    .frame(
+                        minWidth: 0, maxWidth: .infinity,
+                        minHeight: 0, maxHeight: .infinity
                     )
-                    .ignoresSafeArea()
-                }
+                    .background {
+                        LinearGradient(
+                            colors: [
+                                Color.accentColor.opacity(0.055),
+                                Color.clear,
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .center
+                        )
+                        .ignoresSafeArea()
+                    }
+            }
+            .navigationSplitViewStyle(.balanced)
+            .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity)
+
+            if model.isInspectorPresented {
+                Divider()
+                // Keep inspector content out of native split-view min/max
+                // negotiation when recovery replaces the workspace content.
+                ScanDeckInspector(model: model)
+                    .frame(width: 286)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .background(.bar)
+            }
         }
-        .navigationSplitViewStyle(.balanced)
         .toolbar {
             ScanDeckToolbar(model: model)
-        }
-        .inspector(isPresented: $model.isInspectorPresented) {
-            ScanDeckInspector(model: model)
-                .inspectorColumnWidth(min: 250, ideal: 286, max: 340)
         }
         .sheet(isPresented: $model.isBatchSetupPresented) {
             BatchSetupView(model: model)
@@ -1196,7 +1209,7 @@ private struct CenteringStatusPanel: View {
 /// Its job is to make two things reachable that were previously only reachable
 /// in the seconds after a batch published: the folder, and Check Centering. It
 /// deliberately shows no card rows — the masters are gone by now and the
-/// published JPEGs belong to `carduploader`, so a thumbnail grid here would be
+/// published PNGs belong to `carduploader`, so a thumbnail grid here would be
 /// a second reader of files this app no longer owns.
 struct PublishedBatchView: View {
     let model: ScanDeckPresentationModel
@@ -1442,19 +1455,21 @@ private struct ScanDeckInspector: View {
     let model: ScanDeckPresentationModel
 
     var body: some View {
-        if let card = model.selectedCard {
-            ScrollView {
-                CardInspector(model: model, card: card)
-                    .padding(18)
-                    .frame(maxWidth: .infinity, alignment: .topLeading)
+        // Keep the inspector's scrolling container stable while recovery
+        // changes its content from profile to batch to selected card.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                if let card = model.selectedCard {
+                    CardInspector(model: model, card: card)
+                        .id(card.id)
+                } else if let batch = model.activeBatch {
+                    BatchInspector(model: model, batch: batch)
+                } else {
+                    ProfileInspector(profile: model.profiles.first)
+                }
             }
-            .id(card.id)
-        } else if let batch = model.activeBatch {
-            BatchInspector(model: model, batch: batch)
-                .padding(18)
-        } else {
-            ProfileInspector(profile: model.profiles.first)
-                .padding(18)
+            .padding(18)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
     }
 }
@@ -1555,7 +1570,7 @@ private struct CardImageAdjustmentsView: View {
             }
             .disabled(scan == nil || scan?.postProcessingAdjustments == .neutral)
 
-            Text("The original scan is preserved. Adjustments appear in the preview and exported JPEG.")
+            Text("The original scan is preserved. Adjustments appear in the preview and exported PNG.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1710,7 +1725,7 @@ private struct ProfileInspector: View {
                     value: "\(profile.defaultMarginMillimeters.formatted()) mm"
                 )
                 LabeledContent("Color", value: "24-bit RGB")
-                LabeledContent("Encoding", value: "JPEG q95")
+                LabeledContent("Encoding", value: "Lossless PNG")
             }
             Spacer()
         }

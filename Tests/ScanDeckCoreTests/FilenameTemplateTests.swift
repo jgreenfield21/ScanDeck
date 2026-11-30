@@ -10,11 +10,11 @@ struct FilenameTemplateTests {
 
         #expect(
             template.render(sheetNumber: 114, side: .front)
-                == "scan_000114_F.jpg"
+                == "scan_000114_F.png"
         )
         #expect(
             template.render(sheetNumber: 114, side: .back)
-                == "scan_000114_B.jpg"
+                == "scan_000114_B.png"
         )
     }
 
@@ -22,8 +22,8 @@ struct FilenameTemplateTests {
     func rendersDescriptiveSideNames() {
         let template = FilenameTemplate.descriptiveSides
 
-        #expect(template.render(sheetNumber: 114, side: .front) == "scan_000114-front.jpg")
-        #expect(template.render(sheetNumber: 114, side: .back) == "scan_000114-back.jpg")
+        #expect(template.render(sheetNumber: 114, side: .front) == "scan_000114-front.png")
+        #expect(template.render(sheetNumber: 114, side: .back) == "scan_000114-back.png")
     }
 
     @Test("Zero-pads to six digits and grows beyond them")
@@ -31,16 +31,16 @@ struct FilenameTemplateTests {
         let template = FilenameTemplate.cardDefault
 
         #expect(
-            template.render(sheetNumber: 1, side: .front) == "scan_000001_F.jpg"
+            template.render(sheetNumber: 1, side: .front) == "scan_000001_F.png"
         )
         #expect(
             template.render(sheetNumber: 999_999, side: .front)
-                == "scan_999999_F.jpg"
+                == "scan_999999_F.png"
         )
         // Padding is a minimum width, not a truncation.
         #expect(
             template.render(sheetNumber: 1_000_000, side: .front)
-                == "scan_1000000_F.jpg"
+                == "scan_1000000_F.png"
         )
     }
 

@@ -21,7 +21,7 @@ your machine.
 | | |
 |---|---|
 | **What it does** | Duplex ADF pass → front/back pairs → review → one atomic published folder |
-| **Output** | `scan_000114_F.jpg` + `scan_000114_B.jpg`, JPEG q95, 24-bit RGB, 600 dpi |
+| **Output** | `scan_000114_F.png` + `scan_000114_B.png`, lossless PNG, 24-bit RGB, 600 dpi |
 | **Border** | 3 mm per edge of **real captured scanner background**, never synthetic padding |
 | **Platform** | macOS 26, Apple Silicon |
 | **Scanner** | Ricoh / Fujitsu **fi-8170** (the only model supported today — see below) |
@@ -61,7 +61,7 @@ alternatives before installing anything.
 
 **Trading Card Scanner is the closest existing option** and it is good: free,
 native Mac and Windows, tested on the same fi-8170, auto-crops, optional black
-border, writes `TCS-00000001-front.jpg`. If you want something finished and
+border, writes `TCS-00000001-front.png`. If you want something finished and
 supported, try it first.
 
 Pick ScanDeck instead when you want:
@@ -90,11 +90,11 @@ listing tool's job.
 - **[TCG Automate](https://www.tcgautomate.com/)** — bulk listing across 30+
   TCGs and sports, with an explicit *Front & Back* upload mode.
 - **Card Dealer Pro**, **Ximilar**, spreadsheet/CSV workflows, or your own
-  script — the output is just numbered JPEGs in a folder.
+  script — the output is just numbered PNGs in a folder.
 
 > **Practical tip on upload order.** CardUploader documents that uploaded files
-> are ordered alphabetically, and `scan_000114_B.jpg` sorts *before*
-> `scan_000114_F.jpg`. If your tool treats the first image of a pair as the one
+> are ordered alphabetically, and `scan_000114_B.png` sorts *before*
+> `scan_000114_F.png`. If your tool treats the first image of a pair as the one
 > to match on, confirm it is picking the front. This is an inference from their
 > documented ordering rule, not a defect we have reproduced — but it costs
 > nothing to check, and front and back centering tolerances differ by 5×.
@@ -168,14 +168,13 @@ requires a new or empty output directory and expects exactly two pages.
 ```
 <destination you picked>/
 └── aug01-sale/                 ← appears only on Complete Batch, by atomic rename
-    ├── scan_000114_F.jpg
-    ├── scan_000114_B.jpg
-    ├── scan_000115_F.jpg
-    └── scan_000115_B.jpg
+    ├── scan_000114_F.png
+    ├── scan_000114_B.png
+    ├── scan_000115_F.png
+    └── scan_000115_B.png
 ```
 
-- **JPEG**, quality 0.95, 24-bit RGB, **600 dpi** written into both the image
-  properties and the JFIF density fields
+- **Lossless PNG**, 24-bit RGB, **600 dpi** image metadata
 - Rotation **baked into the pixels**, never left as an EXIF orientation flag, so
   the file is correct in every consumer
 - A six-digit **persistent counter** that survives relaunches, crashes and
@@ -209,7 +208,7 @@ framework.
 |---|---|
 | `ScanDeckCore` | Hardware-free domain: batch reducer, pairing, margins, counters, durable files |
 | `ScanDeckScanner` | `ImageCaptureCore` adapter: device probe, pass client, reconnect policy |
-| `ScanDeckImagePipeline` | Media detection, deskew, real-margin crop, JPEG encode, atomic publication |
+| `ScanDeckImagePipeline` | Media detection, deskew, real-margin crop, PNG encode, atomic publication |
 | `ScanDeckApp` | SwiftUI shell |
 | `ScanDeckM0` | CLI probe — the proven hardware path |
 

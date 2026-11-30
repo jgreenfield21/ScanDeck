@@ -41,11 +41,11 @@ public struct ScanDeckSettings: Codable, Equatable, Sendable {
     /// this person feeds a scanner, not of one batch.
     public var autoContinueSeconds: Int
 
-    /// How the margin outside the detected card is written to published JPEGs.
+    /// How the margin outside the detected card is written to published PNGs.
     /// Masters and image analysis always retain the scanner's original pixels.
     public var exportBackground: ExportBackground
 
-    /// How front and back are identified in newly published JPEG filenames.
+    /// How front and back are identified in newly published PNG filenames.
     public var publishedFilenameStyle: PublishedFilenameStyle
 
     public static let autoContinueSecondsRange = 1...60

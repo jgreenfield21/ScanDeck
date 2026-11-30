@@ -15,14 +15,14 @@ public struct FilenameTemplate: Codable, Hashable, Sendable {
     public static let outputSideNameToken = "<OutputSideName>"
     public static let sheetCounterWidth = 6
 
-    /// `scan_<SheetCounter>_<OutputSide>.jpg`
+    /// `scan_<SheetCounter>_<OutputSide>.png`
     public static let cardDefault = FilenameTemplate(
-        unchecked: "scan_\(sheetCounterToken)_\(outputSideToken).jpg"
+        unchecked: "scan_\(sheetCounterToken)_\(outputSideToken).png"
     )
 
-    /// `scan_<SheetCounter>-front.jpg` / `scan_<SheetCounter>-back.jpg`
+    /// `scan_<SheetCounter>-front.png` / `scan_<SheetCounter>-back.png`
     public static let descriptiveSides = FilenameTemplate(
-        unchecked: "scan_\(sheetCounterToken)-\(outputSideNameToken).jpg"
+        unchecked: "scan_\(sheetCounterToken)-\(outputSideNameToken).png"
     )
 
     public let rawValue: String

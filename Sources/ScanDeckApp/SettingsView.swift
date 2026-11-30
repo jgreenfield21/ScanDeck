@@ -287,7 +287,7 @@ private struct FilesSettingsView: View {
 
             SettingsSection(
                 title: "Filenames",
-                explanation: "Choose how newly published front and back JPEGs are named. Existing batches are not renamed."
+                explanation: "Choose how newly published front and back PNGs are named. Existing batches are not renamed."
             ) {
                 Picker(
                     "Front and back",
@@ -303,8 +303,8 @@ private struct FilesSettingsView: View {
 
                 Text(
                     model.publishedFilenameStyle == .descriptive
-                        ? "Example: scan_000001-front.jpg"
-                        : "Example: scan_000001_F.jpg"
+                        ? "Example: scan_000001-front.png"
+                        : "Example: scan_000001_F.png"
                 )
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -313,7 +313,7 @@ private struct FilesSettingsView: View {
 
             SettingsSection(
                 title: "Export background",
-                explanation: "Changes only the margin around the card in published JPEGs. Original scans and crop detection are not modified."
+                explanation: "Changes only the margin around the card in published PNGs. Original scans and crop detection are not modified."
             ) {
                 Picker(
                     "Background",

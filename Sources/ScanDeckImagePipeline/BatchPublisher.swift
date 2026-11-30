@@ -146,7 +146,7 @@ public struct BatchPublisher: Sendable {
     ///
     /// Measured on the 14-core reference machine against a synthetic
     /// 3232 × 4248 master — the delivered size on the fi-8170 — through the
-    /// real cropper and JPEG encode: 0.222 s per file serially, 0.115 s at
+    /// real cropper and image encode: 0.222 s per file serially, 0.115 s at
     /// two, **0.071 s at four**, 0.063 s at six. Four is the knee. Six buys
     /// 10% more for 50% more memory, and peak memory here is what matters —
     /// each in-flight side holds a decoded master of about 55 MB, so four is

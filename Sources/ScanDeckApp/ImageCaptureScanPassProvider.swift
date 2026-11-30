@@ -47,7 +47,7 @@ final class ImageCaptureScanPassProvider: ScanPassProviding {
         let captureResolution = ImageCaptureScannerProbe.scanResolutionDPI
         guard request.profile.resolutionDPI == captureResolution else {
             // The profile's resolution sizes the margins and is stamped into
-            // the published JPEG. Scanning at a resolution the profile does not
+            // the published PNG. Scanning at a resolution the profile does not
             // expect would measure a 3 mm border in the wrong unit and label
             // the result with a density its pixels do not have — wrong output
             // that still looks plausible. Refusing costs the operator a pass;

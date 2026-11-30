@@ -18,7 +18,7 @@ public final class ImageCaptureScannerProbe: NSObject,
     ///
     /// The feeder is configured to this value and every delivered page is
     /// validated against it. A caller that assumes a different resolution
-    /// would size its margins in the wrong unit and stamp the published JPEG
+    /// would size its margins in the wrong unit and stamp the published PNG
     /// with a resolution the pixels do not support, so callers must refuse a
     /// profile that disagrees rather than scan and mislabel the result.
     public nonisolated static let scanResolutionDPI = 600
@@ -745,14 +745,14 @@ public final class ImageCaptureScannerProbe: NSObject,
         }
 
         scanner.transferMode = .fileBased
-        scanner.documentUTI = UTType.jpeg.identifier
+        scanner.documentUTI = UTType.png.identifier
         scanner.documentName = "scandeck-m0"
 
         guard scanner.transferMode == .fileBased else {
             throw ProbeError.settingRejected("file-based transfer")
         }
-        guard scanner.documentUTI == UTType.jpeg.identifier else {
-            throw ProbeError.settingRejected("JPEG output")
+        guard scanner.documentUTI == UTType.png.identifier else {
+            throw ProbeError.settingRejected("PNG output")
         }
 
         describeScanGeometry("After A6", feeder: feeder)
@@ -1241,14 +1241,14 @@ public final class ImageCaptureScannerProbe: NSObject,
               ),
               let sourceTypeIdentifier = CGImageSourceGetType(imageSource),
               let sourceType = UTType(sourceTypeIdentifier as String),
-              sourceType.conforms(to: .jpeg),
+              sourceType.conforms(to: .png),
               let image = CGImageSourceCreateImageAtIndex(
                   imageSource,
                   0,
                   nil
               )
         else {
-            throw ProbeError.invalidJPEG(canonicalURL)
+            throw ProbeError.invalidPNG(canonicalURL)
         }
 
         guard image.colorSpace?.model == .rgb,
@@ -1890,7 +1890,7 @@ public final class ImageCaptureScannerProbe: NSObject,
         case duplicatePageURL
         case pageOutsideOutputDirectory(URL)
         case invalidPageFile(URL)
-        case invalidJPEG(URL)
+        case invalidPNG(URL)
         case invalidColorFormat(
             URL,
             colorModel: String,
@@ -1920,8 +1920,8 @@ public final class ImageCaptureScannerProbe: NSObject,
                 "\(url.path) is outside the requested output directory."
             case let .invalidPageFile(url):
                 "\(url.path) is not a nonempty regular file."
-            case let .invalidJPEG(url):
-                "\(url.path) is not a readable JPEG image."
+            case let .invalidPNG(url):
+                "\(url.path) is not a readable PNG image."
             case let .invalidColorFormat(
                 url,
                 colorModel,

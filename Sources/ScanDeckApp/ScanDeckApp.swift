@@ -29,7 +29,7 @@ struct ScanDeckApp: App {
     /// The real scanner, unless this run is deliberately exercising the app
     /// without one.
     ///
-    /// `SyntheticScanPassProvider` writes real JPEG masters, so a synthetic run
+    /// `SyntheticScanPassProvider` writes real PNG masters, so a synthetic run
     /// still drives production crop analysis, margin verdicts, and atomic
     /// publication — only the hardware is stood in for. Keeping it reachable is
     /// what lets a contributor without an fi-8170 exercise the whole workflow,

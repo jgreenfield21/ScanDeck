@@ -1586,9 +1586,9 @@ private final class ScriptedActions: ScanDeckAppActions {
                 card.provisionalSheetNumber
             )
             for suffix in ["F", "B"] {
-                try? Data("jpeg".utf8).write(
+            try? Data("png".utf8).write(
                     to: folder.appending(
-                        path: "scan_\(number)_\(suffix).jpg",
+                        path: "scan_\(number)_\(suffix).png",
                         directoryHint: .notDirectory
                     )
                 )

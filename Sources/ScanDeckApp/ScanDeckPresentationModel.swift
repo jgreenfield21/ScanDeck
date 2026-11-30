@@ -139,7 +139,7 @@ struct ScanProfileViewData: Identifiable, Hashable, Sendable {
     static let cards600FullBorder = ScanProfileViewData(
         id: UUID(uuidString: "A577C440-0374-4D99-82D5-6296519E16F2")!,
         name: "Cards 600 Full Border",
-        detail: "Duplex color · real scanner background · JPEG q95",
+        detail: "Duplex color · real scanner background · lossless PNG",
         symbolName: "rectangle.on.rectangle.angled",
         resolutionDPI: 600,
         defaultMarginMillimeters: 3,
@@ -3136,7 +3136,7 @@ final class ScanDeckPresentationModel {
                 kind: .warning,
                 title: "No images to check",
                 message: "\(record.batchName.value)'s folder holds no "
-                    + "front-and-back JPEGs any more, so there is nothing to "
+                    + "front-and-back images any more, so there is nothing to "
                     + "send.",
                 action: nil
             )
@@ -3179,7 +3179,7 @@ final class ScanDeckPresentationModel {
             + "this run and will not be remembered."
     }
 
-    /// The published `_F`/`_B` JPEGs directly inside a batch folder.
+    /// The published `_F`/`_B` images directly inside a batch folder.
     ///
     /// Deliberately shallow. `centering/` lives inside the batch folder and
     /// holds the returned overlays; a recursive count would include them and
@@ -3190,11 +3190,14 @@ final class ScanDeckPresentationModel {
         )) ?? []
         return names.count { name in
             let lowercased = name.lowercased()
-            guard lowercased.hasSuffix(".jpg") || lowercased.hasSuffix(".jpeg")
+            guard lowercased.hasSuffix(".png")
+                    || lowercased.hasSuffix(".jpg")
+                    || lowercased.hasSuffix(".jpeg")
             else {
                 return false
             }
             let stem = lowercased
+                .replacingOccurrences(of: ".png", with: "")
                 .replacingOccurrences(of: ".jpeg", with: "")
                 .replacingOccurrences(of: ".jpg", with: "")
             return stem.hasSuffix("_f") || stem.hasSuffix("_b")
